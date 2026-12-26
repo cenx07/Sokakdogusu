@@ -1,1 +1,73 @@
+name: APK olustur
 
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Araclari kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip autoconf automake libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
+          pip install buildozer==1.5.0 cython==0.29.36 setuptools
+
+      - name: Ayar dosyasini yaz
+        run: |
+          cat > buildozer.spec <<'SPEC'
+          [app]
+          title = Sokak Dovusculeri
+          package.name = sokakdovusculeri
+          package.domain = org.sokak
+          source.dir = .
+          source.include_exts = py,ogg,wav,mp3
+          version = 8.0
+          requirements = python3==3.10.12,hostpython3==3.10.12,pygame
+          orientation = landscape
+          fullscreen = 1
+          android.api = 34
+          android.minapi = 21
+          android.ndk = 25b
+          android.archs = arm64-v8a, armeabi-v7a
+          android.accept_sdk_license = True
+          p4a.branch = v2024.01.21
+
+          [buildozer]
+          log_level = 2
+          SPEC
+
+      - name: APK derle
+        shell: bash
+        run: buildozer -v android debug 2>&1 | tee derleme.log
+
+      - name: Hata ozeti
+        if: failure()
+        run: |
+          grep -n -i -E "error|exception|traceback|failed" derleme.log | tail -n 60 > hata.txt || true
+          echo "----- SON SATIRLAR -----" >> hata.txt
+          tail -n 120 derleme.log >> hata.txt
+          cat hata.txt
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hata-kaydi
+          path: hata.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SokakDovusculeri-APK
+          path: bin/*.apk
